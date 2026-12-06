@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>C9 AIM RUSH — Cloud9 Booth Aim Trainer</title>
+<style>
+  :root {
+    --c9-blue: #00a3e0;
+    --c9-dark: #0a1626;
+    --c9-navy: #10233d;
+    --c9-gold: #ffc627;
+    --c9-red: #ff4d4d;
+    --c9-white: #f2f7fb;
+    --c9-muted: #8fb0c9;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  body {
+    background: var(--c9-dark);
+    color: var(--c9-white);
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+  }
+  header { text-align: center; margin-bottom: 12px; }
+  header h1 { font-size: 42px; letter-spacing: 2px; color: var(--c9-blue); line-height: 1; }
+  header h1 span { color: var(--c9-white); }
+  header p { color: var(--c9-muted); font-size: 14px; margin-top: 4px; letter-spacing: 1px; }
+  #game { width: min(960px, 100%); }
+  #hud {
+    display: flex; justify-content: space-between; gap: 8px;
+    background: var(--c9-navy); border: 1px solid #1e3a5c; border-radius: 10px;
+    padding: 10px 16px; margin-bottom: 10px; font-size: 18px; font-weight: 700;
+  }
+  #hud .label { color: var(--c9-muted); font-size: 12px; font-weight: 600; display: block; letter-spacing: 1px; }
+  #hud .val { font-size: 24px; }
+  #time.warn .val { color: var(--c9-red); }
+  #combo .val { color: var(--c9-gold); }
+  #arena {
+    position: relative; width: 100%; aspect-ratio: 16 / 9;
+    background: radial-gradient(circle at 50% 40%, #14304f 0%, #0a1626 75%);
+    border: 2px solid #1e3a5c; border-radius: 12px; overflow: hidden; cursor: crosshair;
+  }
+  .screen {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px; text-align: center;
+    background: rgba(10, 22, 38, 0.88); z-index: 5; padding: 20px;
+  }
+  .screen h2 { font-size: 34px; color: var(--c9-blue); letter-spacing: 1px; }
+  .screen p { color: var(--c9-muted); font-size: 15px; max-width: 520px; line-height: 1.5; }
+  .screen .rules { font-size: 14px; color: var(--c9-white); line-height: 1.8; }
+  .screen .rules b { color: var(--c9-gold); }
+  .screen .rules .bad { color: var(--c9-red); }
+  button {
+    background: var(--c9-blue); color: #fff; border: none; border-radius: 8px;
+    font-size: 20px; font-weight: 800; letter-spacing: 1px;
+    padding: 14px 42px; cursor: pointer;
+  }
+  button:hover { filter: brightness(1.15); }
+  button.secondary { background: transparent; border: 2px solid var(--c9-blue); color: var(--c9-blue); font-size: 15px; padding: 8px 20px; }
+  .target {
+    position: absolute; border-radius: 50%; cursor: pointer; z-index: 3;
+    display: flex; align-items: center; justify-content: center;
+    animation: pop 0.12s ease-out;
+  }
+  @keyframes pop { from { transform: scale(0.4); } to { transform: scale(1); } }
+  .target.std {
+    width: 64px; height: 64px;
+    background: radial-gradient(circle, #fff 0%, #fff 18%, var(--c9-blue) 20%, #0077a8 60%, #005a80 100%);
+    border: 3px solid #fff; box-shadow: 0 0 18px rgba(0, 163, 224, 0.8);
+  }
+  .target.gold {
+    width: 44px; height: 44px;
+    background: radial-gradient(circle, #fff7cc 0%, var(--c9-gold) 45%, #c98f00 100%);
+    border: 3px solid #fff; box-shadow: 0 0 22px rgba(255, 198, 39, 0.9);
+  }
+  .target.decoy {
+    width: 56px; height: 56px;
+    background: radial-gradient(circle, #ffd7d7 0%, var(--c9-red) 50%, #a30000 100%);
+    border: 3px solid #fff; box-shadow: 0 0 16px rgba(255, 77, 77, 0.8);
+    font-size: 26px; font-weight: 900; color: #fff;
+  }
+  .target.fading { opacity: 0; transition: opacity 0.15s; }
+  #board {
+    width: min(960px, 100%); margin-top: 12px;
+    background: var(--c9-navy); border: 1px solid #1e3a5c; border-radius: 10px; padding: 12px 16px;
+  }
+  #board h3 { color: var(--c9-blue); letter-spacing: 1px; font-size: 15px; margin-bottom: 6px; }
+  #board ol { list-style: none; font-size: 15px; }
+  #board li { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px dashed #1e3a5c; }
+  #board li:last-child { border-bottom: none; }
+  #board .empty { color: var(--c9-muted); }
+  #endStats { font-size: 17px; line-height: 1.9; }
+  #endStats b { color: var(--c9-gold); }
+  #rankTitle { font-size: 26px; color: var(--c9-gold); font-weight: 800; letter-spacing: 1px; }
+  #initials { display: flex; gap: 8px; align-items: center; justify-content: center; }
+  #initials input {
+    width: 90px; text-align: center; font-size: 20px; font-weight: 800; letter-spacing: 4px;
+    background: var(--c9-dark); color: var(--c9-white); border: 2px solid var(--c9-blue);
+    border-radius: 8px; padding: 8px; text-transform: uppercase;
+  }
+  #muteBtn { position: fixed; top: 12px; right: 12px; z-index: 10; font-size: 13px; padding: 6px 12px; }
+  #selftest { display: none; font-family: monospace; white-space: pre-wrap; color: #7dff9b; padding: 10px; }
+  footer { color: var(--c9-muted); font-size: 12px; margin-top: 14px; text-align: center; }
+</style>
+</head>
+<body>
+<button id="muteBtn" class="secondary" type="button">SOUND: ON</button>
+<header>
+  <h1>C9 <span>AIM RUSH</span></h1>
+  <p>CLOUD9 BOOTH AIM TRAINER &middot; 60-SECOND REACTION DRILL</p>
+</header>
+
+<div id="game">
+  <div id="hud">
+    <div id="time"><span class="label">TIME</span><span class="val">60</span></div>
+    <div id="score"><span class="label">SCORE</span><span class="val">0</span></div>
+    <div id="combo"><span class="label">COMBO</span><span class="val">&times;1</span></div>
+    <div id="acc"><span class="label">ACCURACY</span><span class="val">100%</span></div>
+  </div>
+
+  <div id="arena">
+    <div class="screen" id="startScreen">
+      <h2>HOW FAST ARE YOUR HANDS?</h2>
+      <p class="rules">
+        Click the <b>blue targets</b> &mdash; 100 pts &nbsp;&middot;&nbsp; <b>gold targets</b> &mdash; 250 pts<br>
+        <span class="bad">Red decoys cost 50 pts &mdash; don't click them!</span><br>
+        Chain hits within 1.2s to build a combo up to <b>&times;5</b>.<br>
+        60 seconds. Mouse only. Top score takes the booth crown.
+      </p>
+      <button id="startBtn" type="button">START &mdash; 60s</button>
+      <p>Tip: the leaderboard below is stored locally &mdash; no Wi-Fi needed.</p>
+    </div>
+
+    <div class="screen" id="endScreen" style="display:none">
+      <h2>TIME'S UP!</h2>
+      <div id="rankTitle">SHARPSHOOTER</div>
+      <div id="endStats"></div>
+      <div id="initials">
+        <label for="nameInput">YOUR TAG:</label>
+        <input id="nameInput" maxlength="3" value="C9F" autocomplete="off">
+        <button id="saveBtn" class="secondary" type="button">SAVE SCORE</button>
+      </div>
+      <button id="againBtn" type="button">PLAY AGAIN</button>
+    </div>
+  </div>
+</div>
+
+<div id="board">
+  <h3>BOOTH LEADERBOARD &mdash; TOP 8 (LOCAL)</h3>
+  <ol id="boardList"></ol>
+</div>
+
+<div id="selftest"></div>
+<footer>An original fan-made mini-game for the Cloud9 x JetBrains Hackathon. Not affiliated with Cloud9, JetBrains, or Riot Games. No Riot assets, names, or artwork are used.</footer>
+
+<script>
+(function () {
+  "use strict";
+  var ROUND_MS = 60000;
+  var BOARD_KEY = "c9aimrush_board";
+  var arena = document.getElementById("arena");
+  var startScreen = document.getElementById("startScreen");
+  var endScreen = document.getElementById("endScreen");
+  var timeVal = document.querySelector("#time .val");
+  var scoreVal = document.querySelector("#score .val");
+  var comboVal = document.querySelector("#combo .val");
+  var accVal = document.querySelector("#acc .val");
+  var timeBox = document.getElementById("time");
+  var boardList = document.getElementById("boardList");
+  var nameInput = document.getElementById("nameInput");
+  var muted = false;
+  var audioCtx = null;
+
+  var state = null; // {score, hits, shots, streak, mult, endAt, spawnTimer, tickTimer, targets:Set}
+
+  function beep(freq, dur) {
+    if (muted) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = "sine"; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.12, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + dur);
+    } catch (e) { /* audio unavailable — game continues silently */ }
+  }
+
+  function loadBoard() {
+    try { return JSON.parse(localStorage.getItem(BOARD_KEY) || "[]"); } catch (e) { return []; }
+  }
+  function saveBoard(board) {
+    try { localStorage.setItem(BOARD_KEY, JSON.stringify(board.slice(0, 8))); } catch (e) { /* storage unavailable */ }
+  }
+  function renderBoard() {
+    var board = loadBoard();
+    if (!board.length) {
+      boardList.innerHTML = '<li class="empty"><span>No scores yet — be the first!</span><span>—</span></li>';
+      return;
+    }
+    boardList.innerHTML = board.map(function (e, i) {
+      return "<li><span>" + (i + 1) + ". " + escapeHtml(e.name) + "</span><span>" +
+        e.score + " pts &middot; " + e.acc + "% acc</span></li>";
+    }).join("");
+  }
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function updateHud() {
+    var remain = state ? Math.max(0, Math.ceil((state.endAt - Date.now()) / 1000)) : ROUND_MS / 1000;
+    timeVal.textContent = remain;
+    timeBox.classList.toggle("warn", remain <= 10 && !!state);
+    scoreVal.textContent = state ? state.score : 0;
+    comboVal.textContent = "×" + (state ? state.mult : 1);
+    var total = state ? state.hits + state.misses : 0;
+    accVal.textContent = total ? Math.round(100 * state.hits / total) + "%" : "100%";
+  }
+
+  function clearTargets() {
+    if (!state) return;
+    state.targets.forEach(function (el) { el.remove(); });
+    state.targets.clear();
+  }
+
+  function spawnTarget(type, x, y) {
+    if (!state) return null;
+    var el = document.createElement("div");
+    el.className = "target " + type;
+    if (type === "decoy") el.textContent = "✕";
+    var size = type === "gold" ? 44 : type === "decoy" ? 56 : 64;
+    var maxX = arena.clientWidth - size - 6, maxY = arena.clientHeight - size - 6;
+    var px = (x !== undefined) ? x : 6 + Math.random() * Math.max(1, maxX);
+    var py = (y !== undefined) ? y : 6 + Math.random() * Math.max(1, maxY);
+    el.style.left = px + "px"; el.style.top = py + "px";
+    var life = type === "gold" ? 750 : type === "decoy" ? 1300 : 1100;
+    var born = Date.now();
+    el._born = born; el._type = type;
+    el.addEventListener("pointerdown", function (ev) {
+      ev.stopPropagation();
+      handleHit(el);
+    });
+    arena.appendChild(el);
+    state.targets.add(el);
+    setTimeout(function () {
+      if (state && state.targets.has(el)) { el.classList.add("fading"); setTimeout(function () { removeTarget(el); }, 150); }
+    }, life);
+    return el;
+  }
+
+  function removeTarget(el) {
+    if (state) state.targets.delete(el);
+    el.remove();
+  }
+
+  function spawnTick() {
+    if (!state) return;
+    var remain = state.endAt - Date.now();
+    var r = Math.random();
+    var type = r < 0.62 ? "std" : r < 0.85 ? "gold" : "decoy";
+    spawnTarget(type);
+    if (remain < 20000 && Math.random() < 0.5) spawnTarget("std"); // late-round rush
+  }
+
+  function handleHit(el) {
+    if (!state || !state.targets.has(el)) return;
+    var type = el._type;
+    state.shots++;
+    if (type === "decoy") {
+      state.score = Math.max(0, state.score - 50);
+      state.streak = 0; state.mult = 1;
+      state.misses++;
+      beep(140, 0.25);
+    } else {
+      var now = Date.now();
+      state.streak = (now - state.lastHitAt <= 1200) ? state.streak + 1 : 1;
+      state.lastHitAt = now;
+      state.mult = 1 + Math.min(4, Math.floor(state.streak / 4));
+      var base = type === "gold" ? 250 : 100;
+      state.score += base * state.mult;
+      state.hits++;
+      beep(type === "gold" ? 980 : 660, 0.12);
+    }
+    removeTarget(el);
+    updateHud();
+  }
+
+  function handleMiss() {
+    if (!state) return;
+    state.shots++; state.misses++;
+    state.streak = 0; state.mult = 1;
+    beep(220, 0.08);
+    updateHud();
+  }
+
+  function rankFor(score) {
+    if (score >= 6000) return "BOOTH LEGEND";
+    if (score >= 4000) return "SHARPSHOOTER";
+    if (score >= 2500) return "SOLID AIM";
+    if (score >= 1200) return "WARMING UP";
+    return "ROOKIE REFLEXES";
+  }
+
+  function startGame() {
+    clearTargets();
+    startScreen.style.display = "none";
+    endScreen.style.display = "none";
+    state = {
+      score: 0, hits: 0, misses: 0, shots: 0, streak: 0, mult: 1,
+      lastHitAt: 0, endAt: Date.now() + ROUND_MS, targets: new Set()
+    };
+    updateHud();
+    state.spawnTimer = setInterval(spawnTick, 620);
+    state.tickTimer = setInterval(function () {
+      if (!state) return;
+      updateHud();
+      if (Date.now() >= state.endAt) endGame();
+    }, 100);
+  }
+
+  function endGame() {
+    if (!state) return;
+    clearInterval(state.spawnTimer);
+    clearInterval(state.tickTimer);
+    clearTargets();
+    var total = state.hits + state.misses;
+    var acc = total ? Math.round(100 * state.hits / total) : 100;
+    document.getElementById("rankTitle").textContent = rankFor(state.score);
+    document.getElementById("endStats").innerHTML =
+      "Final score: <b>" + state.score + "</b><br>" +
+      "Hits: <b>" + state.hits + "</b> &middot; Accuracy: <b>" + acc + "%</b> &middot; Best combo: <b>×" + state.mult + "</b>";
+    state.finalScore = state.score; state.finalAcc = acc;
+    state = null;
+    updateHud();
+    endScreen.style.display = "flex";
+    document.getElementById("saveBtn").disabled = false;
+    document.getElementById("saveBtn").textContent = "SAVE SCORE";
+  }
+
+  function saveScore() {
+    var name = (nameInput.value || "C9F").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3) || "C9F";
+    var board = loadBoard();
+    board.push({ name: name, score: window.__lastScore || 0, acc: window.__lastAcc || 0, date: new Date().toISOString().slice(0, 10) });
+    board.sort(function (a, b) { return b.score - a.score; });
+    saveBoard(board);
+    renderBoard();
+    document.getElementById("saveBtn").disabled = true;
+    document.getElementById("saveBtn").textContent = "SAVED ✓";
+  }
+
+  document.getElementById("startBtn").addEventListener("click", startGame);
+  document.getElementById("againBtn").addEventListener("click", startGame);
+  document.getElementById("saveBtn").addEventListener("click", function () {
+    var stats = document.getElementById("endStats").textContent;
+    var m = stats.match(/Final score:\s*(\d+)/);
+    window.__lastScore = m ? parseInt(m[1], 10) : 0;
+    var a = stats.match(/Accuracy:\s*(\d+)%/);
+    window.__lastAcc = a ? parseInt(a[1], 10) : 0;
+    saveScore();
+  });
+  document.getElementById("muteBtn").addEventListener("click", function () {
+    muted = !muted;
+    this.textContent = muted ? "SOUND: OFF" : "SOUND: ON";
+  });
+  arena.addEventListener("pointerdown", function (ev) {
+    if (ev.target === arena) handleMiss();
+  });
+  document.addEventListener("keydown", function (ev) {
+    if ((ev.code === "Space" || ev.code === "Enter") && startScreen.style.display !== "none") { ev.preventDefault(); startGame(); }
+    else if ((ev.code === "Space" || ev.code === "Enter") && endScreen.style.display !== "none") { ev.preventDefault(); startGame(); }
+  });
+
+  renderBoard();
+  updateHud();
+
+  // ---- Deterministic self-test (?selftest=1) ----
+  // Runs a scripted mini-round through the same handlers the player uses,
+  // then asserts score / combo / accuracy / leaderboard persistence.
+  function selfTest() {
+    var out = document.getElementById("selftest");
+    out.style.display = "block";
+    var log = [];
+    function check(name, cond) { log.push((cond ? "PASS" : "FAIL") + " " + name); return cond; }
+    try {
+      localStorage.removeItem(BOARD_KEY);
+      startGame();
+      // 4 fast standard hits -> streak 4 -> mult x2 on the 4th hit: 100+100+100+200 = 500
+      var t1 = spawnTarget("std", 50, 50); handleHit(t1);
+      var t2 = spawnTarget("std", 150, 50); handleHit(t2);
+      var t3 = spawnTarget("std", 250, 50); handleHit(t3);
+      var t4 = spawnTarget("std", 350, 50); handleHit(t4);
+      check("score after 4 chained std hits is 500", state.score === 500);
+      check("combo multiplier is x2 after 4-chain", state.mult === 2);
+      // gold hit at x2 -> +500 = 1000
+      var g = spawnTarget("gold", 100, 150); handleHit(g);
+      check("score after gold hit at x2 is 1000", state.score === 1000);
+      // decoy click -> -50, combo reset
+      var d = spawnTarget("decoy", 200, 150); handleHit(d);
+      check("score after decoy is 950", state.score === 950);
+      check("combo reset to x1 after decoy", state.mult === 1);
+      // arena miss -> hits 5, misses 2 (decoy + arena miss) -> accuracy 5/7 = 71%
+      handleMiss();
+      var acc = Math.round(100 * state.hits / (state.hits + state.misses));
+      check("accuracy is 71% after decoy + arena miss", acc === 71);
+      // finish round early and check end screen + leaderboard
+      endGame();
+      check("end screen visible", endScreen.style.display === "flex");
+      check("rank title is ROOKIE REFLEXES at 950", document.getElementById("rankTitle").textContent === "ROOKIE REFLEXES");
+      window.__lastScore = 950; window.__lastAcc = 71;
+      nameInput.value = "TST";
+      saveScore();
+      var board = loadBoard();
+      check("leaderboard stored 1 entry", board.length === 1);
+      check("leaderboard entry is TST / 950", board[0] && board[0].name === "TST" && board[0].score === 950);
+      check("start screen can restart (PLAY AGAIN works)", (function () { startGame(); var ok = !!state && state.score === 0; clearInterval(state.spawnTimer); clearInterval(state.tickTimer); state = null; return ok; })());
+    } catch (e) {
+      log.push("FAIL exception: " + e.message);
+    }
+    var failed = log.some(function (l) { return l.indexOf("FAIL") === 0; });
+    var title = failed ? "SELFTEST FAIL" : "SELFTEST PASS";
+    out.textContent = title + "\n" + log.join("\n");
+    document.title = title;
+  }
+
+  if (new URLSearchParams(location.search).get("selftest") === "1") {
+    setTimeout(selfTest, 300);
+  }
+})();
+</script>
+</body>
+</html>
